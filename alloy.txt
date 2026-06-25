@@ -1,0 +1,117 @@
+module gabara_lms_sekolah
+
+// 1. SIGNATURES & RELATIONS
+abstract sig User {}
+
+sig Admin extends User {}
+
+sig Mentor extends User {
+    mengampu: set MataPelajaran
+}
+
+sig Siswa extends User {
+    mengikuti: set Kelas
+}
+
+sig MataPelajaran {}
+
+sig Kelas {
+    mataPelajaran: one MataPelajaran,
+    dibimbingOleh: one Mentor
+}
+
+sig Materi {
+    dikelas: one Kelas
+}
+
+sig Tugas {
+    dikelas: one Kelas
+}
+
+sig Pengumpulan {
+    oleh: one Siswa,
+    untukTugas: one Tugas
+}
+
+// 2. CONSTRAINTS (FACTS) - 10 Aturan Bisnis
+fact AturanSistemGabara {
+    // 1. Mentor hanya membimbing kelas dari mata pelajaran yang diampunya
+    all k: Kelas | k.mataPelajaran in k.dibimbingOleh.mengampu
+    
+    // 2. Siswa hanya bisa mengumpulkan tugas untuk kelas yang diikutinya
+    all p: Pengumpulan | p.untukTugas.dikelas in p.oleh.mengikuti
+    
+    // 3. Satu siswa hanya memiliki maksimal 1 pengumpulan untuk 1 tugas
+    all s: Siswa, t: Tugas | lone p: Pengumpulan | p.oleh = s and p.untukTugas = t
+    
+    // 4. Tidak ada kelas duplikat (Mentor dan Mapel yang sama persis membentuk kelas unik)
+    all disj k1, k2: Kelas | k1.mataPelajaran != k2.mataPelajaran or k1.dibimbingOleh != k2.dibimbingOleh
+    
+    // 5. Setiap tugas pasti ditugaskan di suatu kelas
+    all t: Tugas | some k: Kelas | t.dikelas = k
+    
+    // 6. Setiap materi pasti diunggah di suatu kelas
+    all m: Materi | some k: Kelas | m.dikelas = k
+    
+    // 7. Siswa aktif minimal mengikuti 1 kelas
+    all s: Siswa | some s.mengikuti
+    
+    // 8. Kelas yang berjalan minimal memiliki 1 siswa
+    all k: Kelas | some s: Siswa | k in s.mengikuti
+    
+    // 9. Mentor aktif minimal mengampu 1 mata pelajaran
+    all mn: Mentor | some mn.mengampu
+    
+    // 10. Mata pelajaran yang tersedia minimal dibuka dalam 1 kelas
+    all mp: MataPelajaran | some k: Kelas | k.mataPelajaran = mp
+}
+
+// 3. FUNCTIONS / PREDICATES (Min. 3 Predicates)
+pred loginUser[u: User] {
+    u in Admin or u in Mentor or u in Siswa
+}
+
+pred kumpulTugas[s: Siswa, t: Tugas, p: Pengumpulan] {
+    t.dikelas in s.mengikuti
+    p.oleh = s
+    p.untukTugas = t
+}
+
+pred tambahMateri[mn: Mentor, k: Kelas, m: Materi] {
+    k.dibimbingOleh = mn
+    m.dikelas = k
+}
+
+// 4. MODEL CHECKING (Min. 5 Scenarios)
+// Skenario 1: Cek apakah aturan kelas valid berjalan dengan konsisten
+assert ValidasiPembimbingan {
+    all k: Kelas | k.mataPelajaran in k.dibimbingOleh.mengampu
+}
+check ValidasiPembimbingan for 5
+
+// Skenario 2: Cek validitas pengumpulan tugas
+assert ValidasiPengumpulan {
+    all p: Pengumpulan | p.untukTugas.dikelas in p.oleh.mengikuti
+}
+check ValidasiPengumpulan for 5
+
+// Skenario 3: Memastikan tidak ada pengumpulan ganda
+assert TidakAdaPengumpulanGanda {
+    all s: Siswa, t: Tugas | lone p: Pengumpulan | p.oleh = s and p.untukTugas = t
+}
+check TidakAdaPengumpulanGanda for 5
+
+// Skenario 4: Simulasi sistem LMS berjalan (Consistency Check)
+pred showLMSAktif {
+    some Siswa
+    some Mentor
+    some Pengumpulan
+    some Materi
+}
+run showLMSAktif for 3
+
+// Skenario 5: Simulasi penambahan materi oleh Mentor
+pred simulasiTambahMateri {
+    some mn: Mentor, k: Kelas, m: Materi | tambahMateri[mn, k, m]
+}
+run simulasiTambahMateri for 3
